@@ -1,0 +1,183 @@
+local player = game:GetService("Players").LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local function createVisualCopy(originalScript)
+    -- Создаем визуальную копию скрипта
+    local visualCopy = Instance.new("Folder")
+    visualCopy.Name = "VisualCopy_" .. originalScript.Name
+    
+    -- Создаем индикатор для LocalScript
+    if originalScript:IsA("LocalScript") then
+        local indicator = Instance.new("TextLabel")
+        indicator.Name = "LocalScript_" .. originalScript.Name
+        indicator.Text = "📱 LocalScript: " .. originalScript.Name
+        indicator.BackgroundColor3 = Color3.fromRGB(0, 100, 200)
+        indicator.TextColor3 = Color3.fromRGB(255, 255, 255)
+        indicator.Size = UDim2.new(1, 0, 0, 30)
+        indicator.Parent = visualCopy
+    end
+    
+    -- Создаем индикатор для Script (Server Script)
+    if originalScript:IsA("Script") then
+        local indicator = Instance.new("TextLabel")
+        indicator.Name = "ServerScript_" .. originalScript.Name
+        indicator.Text = "🖥️ ServerScript: " .. originalScript.Name
+        indicator.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+        indicator.TextColor3 = Color3.fromRGB(255, 255, 255)
+        indicator.Size = UDim2.new(1, 0, 0, 30)
+        indicator.Parent = visualCopy
+        
+        -- Анализируем исходный код если возможно
+        local sourceIndicator = Instance.new("TextLabel")
+        sourceIndicator.Name = "SourceInfo"
+        sourceIndicator.Text = "Исходный код скрыт (Server)"
+        sourceIndicator.BackgroundColor3 = Color3.fromRGB(100, 0, 0)
+        sourceIndicator.TextColor3 = Color3.fromRGB(255, 200, 200)
+        sourceIndicator.Size = UDim2.new(1, 0, 0, 25)
+        sourceIndicator.Position = UDim2.new(0, 0, 0, 30)
+        sourceIndicator.TextXAlignment = Enum.TextXAlignment.Left
+        sourceIndicator.Parent = indicator
+    end
+    
+    -- Для ModuleScript
+    if originalScript:IsA("ModuleScript") then
+        local indicator = Instance.new("TextLabel")
+        indicator.Name = "ModuleScript_" .. originalScript.Name
+        indicator.Text = "📦 ModuleScript: " .. originalScript.Name
+        indicator.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+        indicator.TextColor3 = Color3.fromRGB(255, 255, 255)
+        indicator.Size = UDim2.new(1, 0, 0, 30)
+        indicator.Parent = visualCopy
+    end
+    
+    return visualCopy
+end
+
+local function analyzeAndCreateVisuals(parentObject, visualParent)
+    local scriptCount = 0
+    
+    -- Рекурсивно анализируем все дочерние объекты
+    for _, child in ipairs(parentObject:GetChildren()) do
+        if child:IsA("Script") or child:IsA("LocalScript") or child:IsA("ModuleScript") then
+            local visualCopy = createVisualCopy(child)
+            visualCopy.Parent = visualParent
+            scriptCount = scriptCount + 1
+            
+            -- Добавляем информацию о расположении
+            local locationInfo = Instance.new("TextLabel")
+            locationInfo.Name = "LocationInfo"
+            locationInfo.Text = "Расположение: " .. child:GetFullName()
+            locationInfo.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+            locationInfo.TextColor3 = Color3.fromRGB(200, 200, 200)
+            locationInfo.Size = UDim2.new(1, 0, 0, 20)
+            locationInfo.Position = UDim2.new(0, 0, 0, 60)
+            locationInfo.TextXAlignment = Enum.TextXAlignment.Left
+            locationInfo.TextScaled = true
+            locationInfo.Parent = visualCopy
+            
+            -- Рекурсивно анализируем вложенные скрипты
+            scriptCount = scriptCount + analyzeAndCreateVisuals(child, visualCopy)
+        else
+            -- Продолжаем анализ для не-скриптовых объектов
+            scriptCount = scriptCount + analyzeAndCreateVisuals(child, visualParent)
+        end
+    end
+    
+    return scriptCount
+end
+
+local function loadAndAnalyzeRequireGUI(assetId)
+    local success, result = pcall(function()
+        local objects = game:GetObjects("rbxassetid://" .. assetId)
+        local obj = objects[1]
+        if obj then
+            -- Создаем контейнер для визуального отображения
+            local visualContainer = Instance.new("ScreenGui")
+            visualContainer.Name = "RequireAnalyzerGUI"
+            visualContainer.ResetOnSpawn = false
+            
+            local mainFrame = Instance.new("Frame")
+            mainFrame.Name = "MainFrame"
+            mainFrame.Size = UDim2.new(0.8, 0, 0.8, 0)
+            mainFrame.Position = UDim2.new(0.1, 0, 0.1, 0)
+            mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+            mainFrame.BorderSizePixel = 0
+            mainFrame.Parent = visualContainer
+            
+            local header = Instance.new("TextLabel")
+            header.Name = "Header"
+            header.Text = "🔍 Анализ Require GUI - AssetID: " .. assetId
+            header.Size = UDim2.new(1, 0, 0, 40)
+            header.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+            header.TextColor3 = Color3.fromRGB(255, 255, 255)
+            header.TextScaled = true
+            header.Parent = mainFrame
+            
+            local scrollFrame = Instance.new("ScrollingFrame")
+            scrollFrame.Name = "ScrollFrame"
+            scrollFrame.Size = UDim2.new(1, 0, 1, -40)
+            scrollFrame.Position = UDim2.new(0, 0, 0, 40)
+            scrollFrame.BackgroundTransparency = 1
+            scrollFrame.ScrollBarThickness = 8
+            scrollFrame.Parent = mainFrame
+            
+            local uiListLayout = Instance.new("UIListLayout")
+            uiListLayout.Parent = scrollFrame
+            
+            -- Загружаем оригинальный GUI (только визуально)
+            local originalGUICopy = obj:Clone()
+            originalGUICopy.Parent = playerGui
+            originalGUICopy.Name = "LoadedGUI_" .. assetId
+            
+            -- Анализируем и создаем визуальные копии скриптов
+            local scriptCount = analyzeAndCreateVisuals(obj, scrollFrame)
+            
+            -- Обновляем заголовок с информацией
+            header.Text = "🔍 Анализ Require GUI - AssetID: " .. assetId .. " (Найдено скриптов: " .. scriptCount .. ")"
+            
+            -- Автоматически подстраиваем размер скролл фрейма
+            uiListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+                scrollFrame.CanvasSize = UDim2.new(0, 0, 0, uiListLayout.AbsoluteContentSize.Y)
+            end)
+            
+            -- Добавляем кнопку закрытия
+            local closeButton = Instance.new("TextButton")
+            closeButton.Name = "CloseButton"
+            closeButton.Text = "❌ Закрыть"
+            closeButton.Size = UDim2.new(0, 100, 0, 30)
+            closeButton.Position = UDim2.new(1, -100, 0, 5)
+            closeButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+            closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+            closeButton.Parent = header
+            
+            closeButton.MouseButton1Click:Connect(function()
+                visualContainer:Destroy()
+                originalGUICopy:Destroy()
+            end)
+            
+            visualContainer.Parent = playerGui
+            
+            return "Успешно загружено. Найдено скриптов: " .. scriptCount
+        end
+        return "Объект не найден"
+    end)
+    
+    return success, result
+end
+
+-- Основная функция для обработки require скрипта
+local function processRequireScript(scriptText)
+    local assetId = scriptText:match("require%s*%(?%s*(%d+)%s*%)?")
+    
+    if assetId then
+        local success, result = loadAndAnalyzeRequireGUI(assetId)
+        if not success then
+            warn("Ошибка загрузки asset:", result)
+        end
+    else
+        warn("Неверный синтаксис require().")
+    end
+end
+
+-- Пример использования:
+-- processRequireScript("require(1234567890)")
